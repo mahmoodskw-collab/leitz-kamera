@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0D0D0D">
+<title>LEITZ Kamera</title>
+<link rel="manifest" href="manifest.json">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300&family=Courier+Prime:wght@400;700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+:root {
+  --red: #CC0000;
+  --cream: #F0EBE0;
+  --black: #0D0D0D;
+  --dark: #161616;
+  --mid: #242424;
+  --silver: #888;
+  --border: #333;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--black);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  font-family: 'Courier Prime', monospace;
+  color: var(--cream);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+}
+
+/* ===================== SCREENS ===================== */
+.screen { display: none; flex-direction: column; height: 100%; }
+.screen.active { display: flex; }
+
+/* ===================== VIEWFINDER ===================== */
+#viewfinder { position: relative; flex: 1; overflow: hidden; background: #000; }
+
+#video {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+
+/* Leica red-dot overlay */
+.vf-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Corner brackets */
+.vf-brackets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.bracket {
+  position: absolute;
+  width: 22px; height: 22px;
+  border-color: rgba(255,255,255,0.6);
+  border-style: solid;
+}
+
+.bracket.tl { top: 20px; left: 20px; border-width: 1.5px 0 0 1.5px; }
+.bracket.tr { top: 20px; right: 20px; border-width: 1.5px 1.5px 0 0; }
+.bracket.bl { bottom: 20px; left: 20px; border-width: 0 0 1.5px 1.5px; }
+.bracket.br { bottom: 20px; right: 20px; border-width: 0 1.5px 1.5px 0; }
+
+/* AF box */
+#afBox {
+  position: absolute;
+  width: 70px; height: 70px;
+  border: 1px solid rgba(255,255,255,0.8);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 8;
+  display: none;
+  transition: border-color 0.2s;
+}
+
+#afBox.focused { border-color: var(--red); }
+#afBox.focusing {
+  animation: afPulse 0.4s ease;
+}
+
+@keyframes afPulse {
+  0% { transform: translate(-50%,-50%) scale(1.3); opacity: 0.5; }
+  100% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+}
+
+/* Live filter canvas overlay */
+#filterCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  display: none;
+}
+
+/* Top HUD */
+.top-hud {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  padding: calc(var(--safe-top) + 14px) 18px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, transparent 100%);
+}
+
+.leica-dot {
+  width: 10px; height: 10px;
+  background: var(--red);
+  border-radius: 50%;
+}
+
+.hud-brand {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px;
+  font-weight: 300;
+  letter-spacing: 0.35em;
+  color: var(--cream);
+}
+
+.hud-brand span { color: var(--red); font-weight: 500; }
+
+.hud-mode-badge {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--silver);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  text-transform: uppercase;
+}
+
+/* Exposure data strip */
+.exposure-strip {
+  position: absolute;
+  top: calc(var(--safe-top) + 56px);
+  left: 0; right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  z-index: 10;
+  padding: 6px 0;
+}
+
+.exp-val {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.exp-val .label {
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: rgba(255,255,255,0.4);
+  text-transform: uppercase;
+}
+
+.exp-val .value {
+  font-size: 13px;
+  color: rgba(255,255,255,0.9);
+  letter-spacing: 0.05em;
+}
+
+.exp-val .value.manual-active { color: var(--red); }
+
+/* Bottom controls */
+.bottom-controls {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  padding: 16px 24px calc(var(--safe-bottom) + 28px);
+  z-index: 10;
+  background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 100%);
+}
+
+/* Filter strip */
+.filter-strip-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.filter-tabs {
+  display: flex;
+  gap: 16px;
+  padding-bottom: 2px;
+}
+
+.filter-tab {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--silver);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding-bottom: 4px;
+  border-bottom: 1px solid transparent;
+  transition: all 0.2s;
+}
+
+.filter-tab.active { color: var(--cream); border-bottom-color: var(--red); }
+
+.filter-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px;
+}
+
+.filter-strip::-webkit-scrollbar { display: none; }
+
+.filter-chip {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.filter-thumb {
+  width: 52px; height: 52px;
+  border: 1.5px solid transparent;
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+  background: #222;
+  transition: border-color 0.2s;
+}
+
+.filter-chip.active .filter-thumb { border-color: var(--red); }
+
+.filter-thumb canvas {
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+
+.filter-thumb .filter-name-overlay {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  text-align: center;
+  padding: 3px 2px;
+  background: rgba(0,0,0,0.6);
+  color: rgba(255,255,255,0.85);
+  text-transform: uppercase;
+}
+
+/* Main shutter row */
+.shutter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.side-btn {
+  width: 52px; height: 52px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 50%;
+  color: var(--cream);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: all 0.2s;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-btn:active { background: rgba(255,255,255,0.18); transform: scale(0.95); }
+.side-btn .btn-icon { font-size: 20px; line-height: 1; }
+.side-btn .btn-label { font-size: 7px; letter-spacing: 0.15em; color: var(--silver); }
+
+/* Shutter button */
+.shutter-btn {
+  width: 76px; height: 76px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: none;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s, background 0.1s;
+  box-shadow: 0 0 0 4px rgba(255,255,255,0.12), 0 0 0 8px rgba(255,255,255,0.05);
+}
+
+.shutter-btn::before {
+  content: '';
+  width: 58px; height: 58px;
+  border-radius: 50%;
+  background: #e8e0d0;
+  position: absolute;
+}
+
+.shutter-btn::after {
+  content: '';
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  background: var(--cream);
+  position: absolute;
+}
+
+.shutter-btn:active { transform: scale(0.93); }
+.shutter-btn.capturing { background: white; }
+
+/* Flash animation */
+#flashOverlay {
+  position: fixed;
+  inset: 0;
+  background: white;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+  transition: opacity 0.05s;
+}
+
+#flashOverlay.flash { opacity: 1; transition: opacity 0.05s; }
+
+/* ===================== MANUAL MODE DIAL ===================== */
+.manual-panel {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + 180px);
+  left: 0; right: 0;
+  padding: 0 20px;
+  z-index: 10;
+  display: none;
+}
+
+.manual-panel.visible { display: block; }
+
+.manual-controls {
+  display: flex;
+  gap: 12px;
+}
+
+.dial-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0,0,0,0.75);
+  border: 1px solid var(--border);
+  padding: 10px 6px;
+  border-radius: 2px;
+}
+
+.dial-label {
+  font-size: 8px;
+  letter-spacing: 0.25em;
+  color: var(--silver);
+  text-transform: uppercase;
+}
+
+.dial-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--red);
+  letter-spacing: 0.05em;
+  text-align: center;
+  min-height: 26px;
+}
+
+.dial-track {
+  display: flex;
+  gap: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.dial-btn {
+  flex: 1;
+  background: none;
+  border: none;
+  color: rgba(255,255,255,0.5);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 0;
+  text-align: center;
+  transition: color 0.15s;
+}
+
+.dial-btn:active { color: var(--red); }
+
+/* ===================== MODE SELECTOR ===================== */
+.mode-selector {
+  position: absolute;
+  top: calc(var(--safe-top) + 100px);
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 10;
+}
+
+.mode-btn {
+  background: rgba(0,0,0,0.6);
+  border: 1px solid var(--border);
+  color: var(--silver);
+  font-family: 'Courier Prime', monospace;
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.mode-btn.active { border-color: var(--red); color: var(--red); background: rgba(0,0,0,0.8); }
+
+/* ===================== GALLERY SCREEN ===================== */
+#galleryScreen {
+  background: var(--black);
+  overflow: hidden;
+}
+
+.gallery-header {
+  padding: calc(var(--safe-top) + 16px) 20px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: #111;
+}
+
+.gallery-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: 0.3em;
+}
+
+.gallery-back {
+  background: none;
+  border: none;
+  color: var(--cream);
+  font-family: 'Courier Prime', monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.gallery-count {
+  font-size: 9px;
+  color: var(--silver);
+  letter-spacing: 0.2em;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  overflow-y: auto;
+  flex: 1;
+  padding-bottom: calc(var(--safe-bottom) + 10px);
+}
+
+.gallery-grid::-webkit-scrollbar { display: none; }
+
+.gallery-item {
+  aspect-ratio: 1;
+  overflow: hidden;
+  cursor: pointer;
+  position: relative;
+  background: var(--mid);
+}
+
+.gallery-item img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-item .item-filter-badge {
+  position: absolute;
+  bottom: 4px; left: 4px;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  background: rgba(0,0,0,0.7);
+  color: rgba(255,255,255,0.8);
+  padding: 2px 5px;
+  text-transform: uppercase;
+}
+
+.gallery-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--silver);
+}
+
+.gallery-empty svg { opacity: 0.2; }
+.gallery-empty p { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; }
+
+/* ===================== FULLSCREEN VIEWER ===================== */
+#photoViewer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 200;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#photoViewer.open { display: flex; }
+
+#viewerImg {
+  max-width: 100%; max-height: 100%;
+  object-fit: contain;
+}
+
+.viewer-bar {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  padding: 14px 20px calc(var(--safe-bottom) + 14px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 100%);
+}
+
+.viewer-close {
+  background: none; border: none;
+  color: var(--cream);
+  font-family: 'Courier Prime', monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.viewer-export {
+  background: var(--red);
+  border: none;
+  color: white;
+  font-family: 'Courier Prime', monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.viewer-meta {
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  color: var(--silver);
+  text-align: center;
+}
+
+/* ===================== ZOOM INDICATOR ===================== */
+.zoom-indicator {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + 175px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(255,255,255,0.7);
+  background: rgba(0,0,0,0.5);
+  padding: 3px 10px;
+  border-radius: 20px;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.zoom-indicator.visible { opacity: 1; transition: opacity 0s; }
+
+/* ===================== TOAST ===================== */
+.toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0,0,0,0.85);
+  border: 1px solid var(--border);
+  color: var(--cream);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 10px 20px;
+  z-index: 300;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  text-align: center;
+}
+
+.toast.show { opacity: 1; }
+
+/* Focus peaking */
+.focus-peak-dot {
+  position: absolute;
+  width: 4px; height: 4px;
+  background: var(--red);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0.8;
+}
+
+/* Grid overlay */
+.grid-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.grid-overlay.visible { display: block; }
+
+.grid-overlay svg {
+  width: 100%; height: 100%;
+  opacity: 0.25;
+}
+
+/* Capture animation */
+@keyframes captureRing {
+  0% { box-shadow: 0 0 0 0 rgba(204,0,0,0.8); }
+  100% { box-shadow: 0 0 0 20px rgba(204,0,0,0); }
+}
+
+.shutter-btn.ring { animation: captureRing 0.4s ease-out; }
+
+/* EV meter */
+.ev-meter {
+  position: absolute;
+  top: calc(var(--safe-top) + 95px);
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 10;
+}
+
+.ev-label {
+  font-size: 7px;
+  letter-spacing: 0.15em;
+  color: rgba(255,255,255,0.4);
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.ev-bar {
+  width: 3px;
+  height: 80px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  position: relative;
+  overflow: visible;
+}
+
+.ev-needle {
+  position: absolute;
+  left: -3px;
+  width: 9px;
+  height: 1px;
+  background: var(--red);
+  top: 50%;
+  transition: top 0.3s ease;
+}
+
+/* Histogram mini */
+.mini-hist {
+  position: absolute;
+  top: calc(var(--safe-top) + 95px);
+  right: 14px;
+  width: 60px;
+  height: 36px;
+  z-index: 10;
+  opacity: 0.7;
+}
+</style>
+</head>
+<body>
+
+<!-- FLASH OVERLAY -->
+<div id="flashOverlay"></div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- ===================== CAMERA SCREEN ===================== -->
+<div class="screen active" id="cameraScreen">
+  <div id="viewfinder">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="filterCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div class="top-hud">
+      <div class="leica-dot"></div>
+      <div class="hud-brand">LEITZ <span>M</span></div>
+      <div class="hud-mode-badge" id="modeBadge">AUTO</div>
+    </div>
+
+    <!-- Exposure strip -->
+    <div class="exposure-strip" id="exposureStrip">
+      <div class="exp-val">
+        <span class="label">f</span>
+        <span class="value" id="fDisplay">2.0</span>
+      </div>
+      <div class="exp-val">
+        <span class="label">S</span>
+        <span class="value" id="sDisplay">1/125</span>
+      </div>
+      <div class="exp-val">
+        <span class="label">ISO</span>
+        <span class="value" id="isoDisplay">400</span>
+      </div>
+      <div class="exp-val">
+        <span class="label">EV</span>
+        <span class="value" id="evDisplay">0.0</span>
+      </div>
+    </div>
+
+    <!-- EV meter (vertical) -->
+    <div class="ev-meter">
+      <div class="ev-bar"><div class="ev-needle" id="evNeedle"></div></div>
+    </div>
+
+    <!-- Mini histogram -->
+    <canvas class="mini-hist" id="miniHist"></canvas>
+
+    <!-- Mode selector -->
+    <div class="mode-selector">
+      <button class="mode-btn active" data-mode="auto" onclick="setMode('auto')">A</button>
+      <button class="mode-btn" data-mode="manual" onclick="setMode('manual')">M</button>
+      <button class="mode-btn" data-mode="grid" id="gridBtn" onclick="toggleGrid()">⊞</button>
+    </div>
+
+    <!-- AF box -->
+    <div id="afBox"></div>
+
+    <!-- Grid overlay -->
+    <div class="grid-overlay" id="gridOverlay">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <line x1="33.3" y1="0" x2="33.3" y2="100" stroke="white" stroke-width="0.3"/>
+        <line x1="66.6" y1="0" x2="66.6" y2="100" stroke="white" stroke-width="0.3"/>
+        <line x1="0" y1="33.3" x2="100" y2="33.3" stroke="white" stroke-width="0.3"/>
+        <line x1="0" y1="66.6" x2="100" y2="66.6" stroke="white" stroke-width="0.3"/>
+      </svg>
+    </div>
+
+    <!-- Bracket corners -->
+    <div class="vf-brackets">
+      <div class="bracket tl"></div>
+      <div class="bracket tr"></div>
+      <div class="bracket bl"></div>
+      <div class="bracket br"></div>
+    </div>
+
+    <!-- Zoom indicator -->
+    <div class="zoom-indicator" id="zoomIndicator">1×</div>
+
+    <!-- Manual dials -->
+    <div class="manual-panel" id="manualPanel">
+      <div class="manual-controls">
+        <div class="dial-group">
+          <div class="dial-label">Aperture</div>
+          <div class="dial-value" id="fDial">f/2.0</div>
+          <div class="dial-track">
+            <button class="dial-btn" onclick="dialStep('f', -1)">‹</button>
+            <button class="dial-btn" onclick="dialStep('f', 1)">›</button>
+          </div>
+        </div>
+        <div class="dial-group">
+          <div class="dial-label">Shutter</div>
+          <div class="dial-value" id="sDial">1/125</div>
+          <div class="dial-track">
+            <button class="dial-btn" onclick="dialStep('s', -1)">‹</button>
+            <button class="dial-btn" onclick="dialStep('s', 1)">›</button>
+          </div>
+        </div>
+        <div class="dial-group">
+          <div class="dial-label">ISO</div>
+          <div class="dial-value" id="isoDial">400</div>
+          <div class="dial-track">
+            <button class="dial-btn" onclick="dialStep('iso', -1)">‹</button>
+            <button class="dial-btn" onclick="dialStep('iso', 1)">›</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom controls -->
+    <div class="bottom-controls">
+      <!-- Filter strip -->
+      <div class="filter-strip-wrap">
+        <div class="filter-tabs">
+          <button class="filter-tab active" onclick="switchFilterTab('color')">Color</button>
+          <button class="filter-tab" onclick="switchFilterTab('mono')">Monochrome</button>
+          <button class="filter-tab" onclick="switchFilterTab('none')">None</button>
+        </div>
+        <div class="filter-strip" id="filterStrip"></div>
+      </div>
+
+      <!-- Shutter row -->
+      <div class="shutter-row">
+        <button class="side-btn" onclick="switchCamera()">
+          <span class="btn-icon">⇄</span>
+          <span class="btn-label">Flip</span>
+        </button>
+
+        <button class="shutter-btn" id="shutterBtn" onclick="capturePhoto()"></button>
+
+        <button class="side-btn" onclick="openGallery()">
+          <div id="galleryThumb" style="width:32px;height:32px;background:var(--mid);border-radius:2px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            <span style="font-size:9px;letter-spacing:0.1em;color:var(--silver);">GAL</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== GALLERY SCREEN ===================== -->
+<div class="screen" id="galleryScreen">
+  <div class="gallery-header">
+    <button class="gallery-back" onclick="closeGallery()">← Back</button>
+    <div class="gallery-title">Archive</div>
+    <div class="gallery-count" id="galleryCount">0 frames</div>
+  </div>
+  <div id="galleryContent" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;">
+    <div class="gallery-empty" id="galleryEmpty">
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+        <rect x="4" y="10" width="40" height="28" rx="2" stroke="#888" stroke-width="1.5"/>
+        <circle cx="24" cy="24" r="8" stroke="#888" stroke-width="1.5"/>
+        <circle cx="24" cy="24" r="3" fill="#888"/>
+      </svg>
+      <p>No frames yet</p>
+    </div>
+    <div class="gallery-grid" id="galleryGrid" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- PHOTO VIEWER -->
+<div id="photoViewer">
+  <img id="viewerImg" src="" alt="">
+  <div class="viewer-bar">
+    <button class="viewer-close" onclick="closeViewer()">← Close</button>
+    <div class="viewer-meta" id="viewerMeta"></div>
+    <button class="viewer-export" onclick="exportPhoto()">Save ↓</button>
+  </div>
+</div>
+
+<!-- Hidden capture canvas -->
+<canvas id="captureCanvas" style="display:none;"></canvas>
+
+<script>
+// =====================================================
+// STATE
+// =====================================================
+let stream = null;
+let facingMode = 'environment';
+let currentMode = 'auto';
+let currentFilter = 'classic';
+let currentFilterTab = 'color';
+let gridVisible = false;
+let photos = JSON.parse(localStorage.getItem('leitz-photos') || '[]');
+let currentViewerIndex = -1;
+let zoomLevel = 1;
+let zoomTimeout = null;
+let filterThumbsReady = false;
+let isCapturing = false;
+let afTimeout = null;
+
+// Manual exposure values
+const F_STOPS = [1.4, 1.7, 2.0, 2.8, 4.0, 5.6, 8, 11, 16];
+const SHUTTERS = ['1/2000','1/1000','1/500','1/250','1/125','1/60','1/30','1/15','1/8','1/4','1/2','1'];
+const ISO_VALS = [50, 100, 200, 400, 800, 1600, 3200, 6400];
+
+let fIdx = 2; // f/2.0
+let sIdx = 4; // 1/125
+let isoIdx = 3; // ISO 400
+
+// =====================================================
+// FILTER DEFINITIONS
+// =====================================================
+const COLOR_FILTERS = [
+  { id: 'none_c',   name: 'RAW',      fn: (p) => ({}) },
+  { id: 'classic',  name: 'Classic M', fn: (p) => ({ exposure:5, contrast:15, highlights:-10, shadows:10, temp:-5, tint:5, sat:5, vib:10, red:20, green:-15, lift:12, grain:20, vignette:-30 }) },
+  { id: 'summilux', name: 'Summilux', fn: (p) => ({ exposure:10, contrast:20, highlights:-20, shadows:15, temp:10, tint:0, sat:8, vib:15, red:25, green:-10, lift:8, grain:15, vignette:-40 }) },
+  { id: 'noctilux', name: 'Noctilux', fn: (p) => ({ exposure:-5, contrast:30, highlights:-30, shadows:-10, temp:-10, tint:-5, sat:-10, vib:5, red:10, green:-20, lift:20, grain:35, vignette:-60 }) },
+  { id: 'elmarit',  name: 'Elmarit',  fn: (p) => ({ exposure:0, contrast:10, highlights:0, shadows:5, temp:0, tint:10, sat:-5, vib:8, red:15, green:-20, lift:10, grain:10, vignette:-20 }) },
+  { id: 'kodak',    name: 'Portra',   fn: (p) => ({ exposure:5, contrast:5, highlights:-5, shadows:20, temp:15, tint:-5, sat:10, vib:20, red:30, green:-5, lift:20, grain:25, vignette:-20 }) },
+  { id: 'fuji',     name: 'Velvia',   fn: (p) => ({ exposure:0, contrast:25, highlights:-10, shadows:5, temp:5, tint:0, sat:30, vib:25, red:15, green:10, lift:5, grain:8, vignette:-25 }) },
+];
+
+const MONO_FILTERS = [
+  { id: 'mono_m',   name: 'Leica M',  fn: (p) => ({ mono:true, exposure:0, contrast:15, highlights:-5, shadows:10, lift:15, grain:25, vignette:-35, monoTone: 0 }) },
+  { id: 'mono_hc',  name: 'High Cont',fn: (p) => ({ mono:true, exposure:5, contrast:45, highlights:-20, shadows:-15, lift:8, grain:20, vignette:-50, monoTone: 0 }) },
+  { id: 'mono_q',   name: 'M-Mono Q', fn: (p) => ({ mono:true, exposure:-5, contrast:35, highlights:-25, shadows:5, lift:10, grain:15, vignette:-40, monoTone: 0, sharpen: true }) },
+  { id: 'mono_deep',name: 'Deep',     fn: (p) => ({ mono:true, exposure:-10, contrast:50, highlights:-30, shadows:-20, lift:5, grain:10, vignette:-65, monoTone: 0 }) },
+  { id: 'mono_war', name: 'Warm BW',  fn: (p) => ({ mono:true, exposure:0, contrast:20, highlights:-10, shadows:10, lift:12, grain:30, vignette:-30, monoTone: 8 }) },
+  { id: 'mono_cool',name: 'Cool BW',  fn: (p) => ({ mono:true, exposure:0, contrast:20, highlights:-5, shadows:5, lift:15, grain:20, vignette:-30, monoTone: -10 }) },
+  { id: 'silver',   name: 'Silver',   fn: (p) => ({ mono:true, exposure:5, contrast:10, highlights:5, shadows:25, lift:25, grain:40, vignette:-20, monoTone: 5 }) },
+];
+
+function getFilterList() {
+  if (currentFilterTab === 'color') return COLOR_FILTERS;
+  if (currentFilterTab === 'mono') return MONO_FILTERS;
+  return [{ id: 'none_raw', name: 'OFF', fn: () => ({}) }];
+}
+
+// =====================================================
+// CAMERA INIT
+// =====================================================
+async function startCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); }
+  try {
+    const constraints = {
+      video: {
+        facingMode,
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+        focusMode: currentMode === 'auto' ? 'continuous' : 'manual',
+      },
+      audio: false
+    };
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    await video.play();
+    startLiveFilter();
+    startMiniHistogram();
+  } catch(e) {
+    showToast('Camera access denied');
+    console.error(e);
+  }
+}
+
+async function switchCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  await startCamera();
+}
+
+// =====================================================
+// MODE
+// =====================================================
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  document.getElementById('modeBadge').textContent = mode.toUpperCase();
+  document.getElementById('manualPanel').classList.toggle('visible', mode === 'manual');
+
+  // Update exposure display colors
+  ['fDisplay','sDisplay','isoDisplay'].forEach(id => {
+    document.getElementById(id).classList.toggle('manual-active', mode === 'manual');
+  });
+
+  // Re-initialize camera with new focus mode if track supports it
+  applyFocusModeToTrack(mode);
+}
+
+async function applyFocusModeToTrack(mode) {
+  if (!stream) return;
+  const track = stream.getVideoTracks()[0];
+  if (!track) return;
+  const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+  if (capabilities.focusMode) {
+    try {
+      await track.applyConstraints({ advanced: [{ focusMode: mode === 'auto' ? 'continuous' : 'manual' }] });
+    } catch(e) {}
+  }
+}
+
+// =====================================================
+// MANUAL DIALS
+// =====================================================
+function dialStep(type, dir) {
+  if (type === 'f') {
+    fIdx = Math.max(0, Math.min(F_STOPS.length-1, fIdx + dir));
+    document.getElementById('fDial').textContent = 'f/' + F_STOPS[fIdx];
+    document.getElementById('fDisplay').textContent = F_STOPS[fIdx];
+  } else if (type === 's') {
+    sIdx = Math.max(0, Math.min(SHUTTERS.length-1, sIdx + dir));
+    document.getElementById('sDial').textContent = SHUTTERS[sIdx];
+    document.getElementById('sDisplay').textContent = SHUTTERS[sIdx];
+  } else if (type === 'iso') {
+    isoIdx = Math.max(0, Math.min(ISO_VALS.length-1, isoIdx + dir));
+    document.getElementById('isoDial').textContent = ISO_VALS[isoIdx];
+    document.getElementById('isoDisplay').textContent = ISO_VALS[isoIdx];
+  }
+  updateEVMeter();
+}
+
+function updateEVMeter() {
+  // EV = log2(N^2/t) - log2(S/100) simplified
+  const f = F_STOPS[fIdx];
+  const shutterParts = SHUTTERS[sIdx].split('/');
+  const t = shutterParts.length > 1 ? parseInt(shutterParts[0])/parseInt(shutterParts[1]) : parseFloat(shutterParts[0]);
+  const iso = ISO_VALS[isoIdx];
+  const ev = Math.log2((f*f) / t) - Math.log2(iso/100);
+  const displayEV = ev.toFixed(1);
+  document.getElementById('evDisplay').textContent = (ev > 0 ? '+' : '') + displayEV;
+
+  // Move needle: EV range roughly -2 to 18, map to bar
+  const pct = Math.max(0, Math.min(1, (ev - (-2)) / 20));
+  document.getElementById('evNeedle').style.top = ((1-pct)*100)+'%';
+}
+
+// =====================================================
+// GRID
+// =====================================================
+function toggleGrid() {
+  gridVisible = !gridVisible;
+  document.getElementById('gridOverlay').classList.toggle('visible', gridVisible);
+  document.getElementById('gridBtn').classList.toggle('active', gridVisible);
+}
+
+// =====================================================
+// TAP TO FOCUS (AF)
+// =====================================================
+document.getElementById('viewfinder').addEventListener('click', async (e) => {
+  if (e.target.closest('.bottom-controls') || e.target.closest('.top-hud') ||
+      e.target.closest('.mode-selector') || e.target.closest('.manual-panel') ||
+      e.target.closest('.ev-meter')) return;
+
+  const rect = document.getElementById('viewfinder').getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  const afBox = document.getElementById('afBox');
+  afBox.style.display = 'block';
+  afBox.style.left = x + 'px';
+  afBox.style.top = y + 'px';
+  afBox.classList.remove('focused');
+  afBox.classList.add('focusing');
+
+  // Try to set focus point via camera API
+  if (stream) {
+    const track = stream.getVideoTracks()[0];
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.focusPointsOfInterest) {
+      try {
+        const px = x / rect.width;
+        const py = y / rect.height;
+        await track.applyConstraints({ advanced: [{ focusPointsOfInterest: [{ x: px, y: py }] }] });
+      } catch(e) {}
+    }
+  }
+
+  clearTimeout(afTimeout);
+  afTimeout = setTimeout(() => {
+    afBox.classList.remove('focusing');
+    afBox.classList.add('focused');
+    setTimeout(() => { afBox.style.display = 'none'; }, 2000);
+  }, 300);
+});
+
+// =====================================================
+// PINCH TO ZOOM
+// =====================================================
+let initPinchDist = null;
+let initZoom = 1;
+
+document.getElementById('viewfinder').addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    initPinchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    initZoom = zoomLevel;
+  }
+}, { passive: true });
+
+document.getElementById('viewfinder').addEventListener('touchmove', async (e) => {
+  if (e.touches.length === 2 && initPinchDist) {
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    const ratio = dist / initPinchDist;
+    zoomLevel = Math.max(1, Math.min(5, initZoom * ratio));
+    applyZoom();
+    showZoomIndicator();
+  }
+}, { passive: true });
+
+document.getElementById('viewfinder').addEventListener('touchend', () => {
+  initPinchDist = null;
+});
+
+async function applyZoom() {
+  if (!stream) return;
+  const track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  if (caps.zoom) {
+    const z = Math.max(caps.zoom.min, Math.min(caps.zoom.max, zoomLevel));
+    try { await track.applyConstraints({ advanced: [{ zoom: z }] }); } catch(e) {}
+  }
+  document.getElementById('video').style.transform = caps.zoom ? '' : `scale(${zoomLevel})`;
+}
+
+function showZoomIndicator() {
+  const zi = document.getElementById('zoomIndicator');
+  zi.textContent = zoomLevel.toFixed(1) + '×';
+  zi.classList.add('visible');
+  clearTimeout(zoomTimeout);
+  zoomTimeout = setTimeout(() => zi.classList.remove('visible'), 1500);
+}
+
+// =====================================================
+// LIVE FILTER (canvas overlay on video)
+// =====================================================
+let filterRAF = null;
+let filterThumbImg = null;
+
+function startLiveFilter() {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('filterCanvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  function renderFrame() {
+    if (video.readyState < 2) { filterRAF = requestAnimationFrame(renderFrame); return; }
+
+    if (currentFilter === 'none_c' || currentFilter === 'none_raw') {
+      canvas.style.display = 'none';
+      filterRAF = requestAnimationFrame(renderFrame);
+      return;
+    }
+
+    canvas.style.display = 'block';
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const params = getActiveFilterParams();
+    applyFilterToCtx(ctx, canvas.width, canvas.height, params);
+    filterRAF = requestAnimationFrame(renderFrame);
+  }
+
+  cancelAnimationFrame(filterRAF);
+  filterRAF = requestAnimationFrame(renderFrame);
+}
+
+function getActiveFilterParams() {
+  const all = [...COLOR_FILTERS, ...MONO_FILTERS];
+  const f = all.find(f => f.id === currentFilter);
+  return f ? f.fn() : {};
+}
+
+// =====================================================
+// FILTER ENGINE (pixel processing)
+// =====================================================
+function applyFilterToCtx(ctx, W, H, p) {
+  if (Object.keys(p).length === 0) return;
+
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const d = imgData.data;
+
+  const expF = Math.pow(2, (p.exposure||0)/50);
+  const contF = 1 + (p.contrast||0)/100;
+  const hiF   = (p.highlights||0)/200;
+  const shF   = (p.shadows||0)/200;
+  const tempS = (p.temp||0)/100*30;
+  const tintS = (p.tint||0)/100*15;
+  const satF  = 1 + (p.sat||0)/100;
+  const vibF  = (p.vib||0)/200;
+  const redB  = (p.red||0)/100*40;
+  const grnM  = (p.green||0)/100*30;
+  const liftA = (p.lift||0)/100*20;
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i+1], b = d[i+2];
+
+    r *= expF; g *= expF; b *= expF;
+
+    const lum = 0.299*r + 0.587*g + 0.114*b;
+    const hi = lum/255, sh = 1-hi;
+    r += hiF*hi*r + shF*sh*(255-r);
+    g += hiF*hi*g + shF*sh*(255-g);
+    b += hiF*hi*b + shF*sh*(255-b);
+
+    r = (r-128)*contF+128;
+    g = (g-128)*contF+128;
+    b = (b-128)*contF+128;
+
+    r += tempS; b -= tempS; g += tintS;
+
+    if (r > g && r > b) { r = r + redB*(r-Math.max(g,b))/255; }
+    const exG = Math.max(0, g-Math.max(r,b));
+    g -= grnM*exG/255;
+
+    const lum2 = 0.299*r+0.587*g+0.114*b;
+    if (lum2 < 80) { const f2=(80-lum2)/80; r+=liftA*f2; g+=liftA*f2*0.9; b+=liftA*f2*1.1; }
+
+    const avg = (r+g+b)/3;
+    r = avg+(r-avg)*satF; g = avg+(g-avg)*satF; b = avg+(b-avg)*satF;
+
+    const mxC=Math.max(r,g,b), mnC=Math.min(r,g,b);
+    const sat2 = mxC ? (mxC-mnC)/mxC : 0;
+    const vB = 1+vibF*(1-sat2);
+    const avg2=(r+g+b)/3;
+    r=avg2+(r-avg2)*vB; g=avg2+(g-avg2)*vB; b=avg2+(b-avg2)*vB;
+
+    // Monochrome
+    if (p.mono) {
+      const grey = 0.21*r + 0.72*g + 0.07*b;
+      const tone = p.monoTone || 0;
+      r = clamp(grey + tone*0.5);
+      g = clamp(grey);
+      b = clamp(grey - tone*0.5);
+    }
+
+    d[i]   = clamp(r);
+    d[i+1] = clamp(g);
+    d[i+2] = clamp(b);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+
+  // Vignette
+  if (p.vignette) {
+    const vig = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.3,W/2,H/2,Math.max(W,H)*0.75);
+    const alpha = Math.abs(p.vignette)/100;
+    vig.addColorStop(0,'rgba(0,0,0,0)');
+    vig.addColorStop(1, p.vignette<0?`rgba(0,0,0,${alpha})`:`rgba(255,255,255,${alpha})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // Grain
+  if (p.grain > 0) {
+    const gd2 = ctx.getImageData(0,0,W,H);
+    const dd = gd2.data;
+    const gAmt = p.grain * 1.2;
+    for (let i = 0; i < dd.length; i+=4) {
+      const n = (Math.random()-0.5)*gAmt;
+      dd[i]=clamp(dd[i]+n); dd[i+1]=clamp(dd[i+1]+n); dd[i+2]=clamp(dd[i+2]+n);
+    }
+    ctx.putImageData(gd2,0,0);
+  }
+}
+
+function clamp(v) { return Math.max(0, Math.min(255, v)); }
+
+// =====================================================
+// FILTER STRIP UI
+// =====================================================
+function buildFilterStrip() {
+  const strip = document.getElementById('filterStrip');
+  strip.innerHTML = '';
+  const filters = getFilterList();
+
+  filters.forEach(f => {
+    const chip = document.createElement('div');
+    chip.className = 'filter-chip' + (f.id === currentFilter ? ' active' : '');
+    chip.dataset.id = f.id;
+
+    const thumb = document.createElement('div');
+    thumb.className = 'filter-thumb';
+
+    const c = document.createElement('canvas');
+    c.width = 52; c.height = 52;
+    const tc = c.getContext('2d');
+
+    // Draw preview from video
+    const video = document.getElementById('video');
+    if (video.readyState >= 2) {
+      tc.drawImage(video, 0, 0, 52, 52);
+      const params = f.fn();
+      if (Object.keys(params).length > 0) applyFilterToCtx(tc, 52, 52, params);
+    } else {
+      tc.fillStyle = '#333';
+      tc.fillRect(0,0,52,52);
+    }
+
+    thumb.appendChild(c);
+    const label = document.createElement('div');
+    label.className = 'filter-name-overlay';
+    label.textContent = f.name;
+    thumb.appendChild(label);
+
+    chip.appendChild(thumb);
+    chip.addEventListener('click', () => selectFilter(f.id));
+    strip.appendChild(chip);
+  });
+}
+
+function selectFilter(id) {
+  currentFilter = id;
+  document.querySelectorAll('.filter-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.id === id);
+  });
+}
+
+function switchFilterTab(tab) {
+  currentFilterTab = tab;
+  document.querySelectorAll('.filter-tab').forEach(t => {
+    t.classList.toggle('active', t.textContent.toLowerCase().startsWith(tab.substring(0,4)));
+  });
+  if (tab === 'none') {
+    currentFilter = 'none_raw';
+  } else {
+    currentFilter = tab === 'color' ? 'classic' : 'mono_m';
+  }
+  buildFilterStrip();
+}
+
+// =====================================================
+// CAPTURE
+// =====================================================
+async function capturePhoto() {
+  if (isCapturing || !stream) return;
+  isCapturing = true;
+
+  const video = document.getElementById('video');
+  const captureCanvas = document.getElementById('captureCanvas');
+  const captureCtx = captureCanvas.getContext('2d');
+
+  captureCanvas.width = video.videoWidth || 1920;
+  captureCanvas.height = video.videoHeight || 1080;
+
+  // Shutter animation
+  const shutterBtn = document.getElementById('shutterBtn');
+  shutterBtn.classList.add('capturing', 'ring');
+
+  // Flash
+  const flash = document.getElementById('flashOverlay');
+  flash.classList.add('flash');
+  setTimeout(() => flash.classList.remove('flash'), 100);
+
+  captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+
+  // Apply filter
+  const params = getActiveFilterParams();
+  if (Object.keys(params).length > 0) {
+    applyFilterToCtx(captureCtx, captureCanvas.width, captureCanvas.height, params);
+  }
+
+  // Simulate shutter speed delay for manual mode
+  let shutterDelay = 50;
+  if (currentMode === 'manual') {
+    const parts = SHUTTERS[sIdx].split('/');
+    const tSec = parts.length > 1 ? parseInt(parts[0])/parseInt(parts[1]) : parseFloat(parts[0]);
+    shutterDelay = Math.max(50, Math.min(1000, tSec * 1000));
+  }
+
+  await new Promise(r => setTimeout(r, shutterDelay));
+
+  const dataURL = captureCanvas.toDataURL('image/jpeg', 0.92);
+  const meta = {
+    id: Date.now(),
+    filter: currentFilter,
+    mode: currentMode,
+    f: currentMode === 'manual' ? 'f/'+F_STOPS[fIdx] : 'AUTO',
+    s: currentMode === 'manual' ? SHUTTERS[sIdx] : 'AUTO',
+    iso: currentMode === 'manual' ? ISO_VALS[isoIdx] : 'AUTO',
+    ts: new Date().toISOString(),
+    dataURL
+  };
+
+  photos.unshift(meta);
+  savePhotos();
+  updateGalleryThumb(dataURL);
+
+  shutterBtn.classList.remove('capturing', 'ring');
+  isCapturing = false;
+  showToast('Frame captured');
+}
+
+function savePhotos() {
+  // Keep only last 50 to avoid storage limits
+  const toSave = photos.slice(0, 50);
+  try {
+    localStorage.setItem('leitz-photos', JSON.stringify(toSave));
+  } catch(e) {
+    // Storage full, trim
+    photos = photos.slice(0, 30);
+    try { localStorage.setItem('leitz-photos', JSON.stringify(photos)); } catch(e2) {}
+  }
+}
+
+function updateGalleryThumb(dataURL) {
+  const thumb = document.getElementById('galleryThumb');
+  thumb.innerHTML = `<img src="${dataURL}" style="width:100%;height:100%;object-fit:cover;border-radius:2px;">`;
+}
+
+// =====================================================
+// GALLERY
+// =====================================================
+function openGallery() {
+  document.getElementById('cameraScreen').classList.remove('active');
+  document.getElementById('galleryScreen').classList.add('active');
+  renderGallery();
+}
+
+function closeGallery() {
+  document.getElementById('galleryScreen').classList.remove('active');
+  document.getElementById('cameraScreen').classList.add('active');
+  buildFilterStrip(); // refresh thumbs
+}
+
+function renderGallery() {
+  const grid = document.getElementById('galleryGrid');
+  const empty = document.getElementById('galleryEmpty');
+  const count = document.getElementById('galleryCount');
+  count.textContent = photos.length + (photos.length === 1 ? ' frame' : ' frames');
+
+  if (photos.length === 0) {
+    empty.style.display = 'flex';
+    grid.style.display = 'none';
+    return;
+  }
+
+  empty.style.display = 'none';
+  grid.style.display = 'grid';
+  grid.innerHTML = '';
+
+  photos.forEach((p, idx) => {
+    const item = document.createElement('div');
+    item.className = 'gallery-item';
+
+    const img = document.createElement('img');
+    img.src = p.dataURL;
+    img.loading = 'lazy';
+
+    const badge = document.createElement('div');
+    badge.className = 'item-filter-badge';
+    badge.textContent = (p.filter || '').replace('mono_','').replace('_c','').substring(0,8);
+
+    item.appendChild(img);
+    item.appendChild(badge);
+    item.addEventListener('click', () => openViewer(idx));
+    grid.appendChild(item);
+  });
+}
+
+// =====================================================
+// VIEWER
+// =====================================================
+function openViewer(idx) {
+  currentViewerIndex = idx;
+  const p = photos[idx];
+  document.getElementById('viewerImg').src = p.dataURL;
+  const date = new Date(p.ts).toLocaleString();
+  document.getElementById('viewerMeta').innerHTML =
+    `${p.filter.toUpperCase()} &nbsp;·&nbsp; ${p.f} &nbsp;·&nbsp; ${p.s} &nbsp;·&nbsp; ISO ${p.iso}<br><span style="font-size:8px;opacity:0.5;">${date}</span>`;
+  document.getElementById('photoViewer').classList.add('open');
+}
+
+function closeViewer() {
+  document.getElementById('photoViewer').classList.remove('open');
+}
+
+function exportPhoto() {
+  if (currentViewerIndex < 0) return;
+  const p = photos[currentViewerIndex];
+  const link = document.createElement('a');
+  link.href = p.dataURL;
+  link.download = `leitz-${p.id}.jpg`;
+  link.click();
+  showToast('Saved to device');
+}
+
+// =====================================================
+// MINI HISTOGRAM
+// =====================================================
+let histRAF = null;
+
+function startMiniHistogram() {
+  const hist = document.getElementById('miniHist');
+  const hCtx = hist.getContext('2d');
+  hist.width = 60; hist.height = 36;
+
+  function drawHist() {
+    const video = document.getElementById('video');
+    const tmpC = document.createElement('canvas');
+    tmpC.width = 60; tmpC.height = 36;
+    const tCtx = tmpC.getContext('2d');
+
+    if (video.readyState >= 2) {
+      tCtx.drawImage(video, 0, 0, 60, 36);
+      const data = tCtx.getImageData(0,0,60,36).data;
+      const r = new Array(16).fill(0), g = new Array(16).fill(0), b = new Array(16).fill(0);
+      for (let i = 0; i < data.length; i+=4) {
+        r[Math.floor(data[i]/16)]++;
+        g[Math.floor(data[i+1]/16)]++;
+        b[Math.floor(data[i+2]/16)]++;
+      }
+      const mx = Math.max(...r,...g,...b);
+      hCtx.clearRect(0,0,60,36);
+      hCtx.fillStyle = 'rgba(0,0,0,0.5)';
+      hCtx.fillRect(0,0,60,36);
+
+      [[r,'rgba(204,0,0,0.6)'],[g,'rgba(80,160,80,0.5)'],[b,'rgba(80,120,200,0.5)']].forEach(([arr,col]) => {
+        hCtx.beginPath();
+        hCtx.moveTo(0,36);
+        arr.forEach((v,i) => { hCtx.lineTo(i/15*60, 36-(v/mx)*32); });
+        hCtx.lineTo(60,36);
+        hCtx.closePath();
+        hCtx.fillStyle = col;
+        hCtx.fill();
+      });
+    }
+
+    histRAF = setTimeout(() => requestAnimationFrame(drawHist), 500); // 2fps for perf
+  }
+
+  requestAnimationFrame(drawHist);
+}
+
+// =====================================================
+// TOAST
+// =====================================================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// =====================================================
+// PWA + INIT
+// =====================================================
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+window.addEventListener('load', async () => {
+  updateEVMeter();
+
+  // Try starting camera
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    await startCamera();
+    buildFilterStrip();
+    // Refresh thumbnails after video loads
+    document.getElementById('video').addEventListener('loadeddata', () => {
+      setTimeout(buildFilterStrip, 500);
+    });
+  } else {
+    showToast('Camera not supported');
+  }
+
+  // Restore last photo thumbnail
+  if (photos.length > 0) updateGalleryThumb(photos[0].dataURL);
+});
+
+// Prevent scroll bounce on iOS
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// Wake lock to keep screen on
+async function requestWakeLock() {
+  if ('wakeLock' in navigator) {
+    try { await navigator.wakeLock.request('screen'); } catch(e) {}
+  }
+}
+requestWakeLock();
+
+// Handle visibility change (re-acquire wake lock)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestWakeLock();
+});
+</script>
+</body>
+</html>
